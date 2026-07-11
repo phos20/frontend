@@ -2,7 +2,47 @@
 // Jenkins Kubernetes Cloud Pod Template 'es-build' (jnlp + kaniko + kubectl) 사용
 pipeline {
   agent {
-    label 'es-build'
+    kubernetes {
+      inheritFrom ' '
+      defaultContainer 'jnlp'
+      yaml '''
+apiVersion: v1
+kind: Pod
+spec:
+  imagePullSecrets:
+    - name: harbor-cred
+  containers:
+    - name: jnlp
+      image: harbor.10.10.10.200.nip.io/es/base/jenkins-agent:jdk21
+      resources:
+        requests:
+          cpu: 256m
+          memory: 256Mi
+    - name: kaniko
+      image: gcr.io/kaniko-project/executor:debug
+      command: ["/busybox/cat"]
+      tty: true
+      volumeMounts:
+        - name: kaniko-docker-config
+          mountPath: /kaniko/.docker
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+    - name: kubectl
+      image: dtzar/helm-kubectl:latest
+      command: ["cat"]
+      tty: true
+      resources:
+        requests:
+          cpu: 100m
+          memory: 128Mi
+  volumes:
+    - name: kaniko-docker-config
+      secret:
+        secretName: kaniko-docker-config
+'''
+    }
   }
 
   environment {
