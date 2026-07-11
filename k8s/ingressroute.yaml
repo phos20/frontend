@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: frontend
+  namespace: es
+spec:
+  entryPoints:
+    - web
+  routes:
+    # 루트 도메인 → 프론트엔드 (/api 는 backend 레포의 IngressRoute가 우선순위로 가져감)
+    - match: Host(`es.10.10.10.200.nip.io`)
+      kind: Rule
+      services:
+        - name: frontend
+          port: 3000

@@ -2,5 +2,7 @@ node_modules
 .next
 Dockerfile
 .dockerignore
+Jenkinsfile
+k8s
 npm-debug.log
 .git
