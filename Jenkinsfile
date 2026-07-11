@@ -1,12 +1,15 @@
-// 프론트엔드 CI 파이프라인 (repo: phos20/frontend)
-// Jenkins Job: "Pipeline script from SCM" → Repository = phos20/frontend, Script Path = Jenkinsfile
+// 프론트엔드 CI/CD (repo: phos20/frontend)
+// Jenkins Kubernetes Cloud Pod Template 'es-build' (jnlp + kaniko + kubectl) 사용
 pipeline {
-  agent any
+  agent {
+    label 'es-build'
+  }
 
   environment {
-    REGISTRY = 'harbor.10.10.10.200.nip.io'
-    IMAGE    = 'es/frontend'
-    GIT_HOST = 'github.com/phos20/frontend.git'
+    REGISTRY  = "harbor.10.10.10.200.nip.io"
+    PROJECT   = "es"
+    IMAGE     = "frontend"
+    NAMESPACE = "es"
   }
 
   stages {
@@ -14,33 +17,66 @@ pipeline {
       steps { checkout scm }
     }
 
-    stage('Build & Push Image') {
+    stage('Resolve build context') {
       steps {
-        withCredentials([usernamePassword(credentialsId: 'harbor',
-              usernameVariable: 'HUSER', passwordVariable: 'HPASS')]) {
+        script {
+          env.GIT_SHORT_SHA = sh(script: "git rev-parse --short HEAD", returnStdout: true).trim()
+          env.TARGET_BRANCH = resolveBranchName()
+
+          if (env.TARGET_BRANCH == 'main') {
+            env.IMAGE_TAG = "prod"
+            env.PUBLISH_IMAGE = "true"
+          } else {
+            env.IMAGE_TAG = "verify"
+            env.PUBLISH_IMAGE = "false"
+          }
+          env.KANIKO_PUSH_ARGS = env.PUBLISH_IMAGE == 'true' ? '' : '--no-push'
+
+          echo "Branch=${env.TARGET_BRANCH}  Commit=${env.GIT_SHORT_SHA}  Tag=${env.IMAGE_TAG}  Publish=${env.PUBLISH_IMAGE}"
+        }
+      }
+    }
+
+    stage('Kaniko build/push') {
+      steps {
+        container('kaniko') {
           sh '''
-            echo "$HPASS" | docker login $REGISTRY -u "$HUSER" --password-stdin
-            docker build -t $REGISTRY/$IMAGE:$BUILD_NUMBER .
-            docker push $REGISTRY/$IMAGE:$BUILD_NUMBER
+            set -eux
+            /kaniko/executor \
+              --context "dir://${WORKSPACE}" \
+              --dockerfile "${WORKSPACE}/Dockerfile" \
+              --destination "${REGISTRY}/${PROJECT}/${IMAGE}:${IMAGE_TAG}" \
+              --insecure --skip-tls-verify \
+              --cleanup \
+              ${KANIKO_PUSH_ARGS}
           '''
         }
       }
     }
 
-    stage('Update Manifest & Push') {
+    stage('Deploy') {
+      when {
+        expression { env.TARGET_BRANCH == 'main' && env.PUBLISH_IMAGE == 'true' }
+      }
       steps {
-        withCredentials([usernamePassword(credentialsId: 'github',
-              usernameVariable: 'GUSER', passwordVariable: 'GTOKEN')]) {
-          sh '''
-            sed -i "s|$REGISTRY/$IMAGE:.*|$REGISTRY/$IMAGE:$BUILD_NUMBER|" k8s/frontend.yaml
-            git config user.email "jenkins@es.local"
-            git config user.name  "jenkins"
-            git add k8s/frontend.yaml
-            git commit -m "ci: frontend image $BUILD_NUMBER" || echo "no change"
-            git push https://$GUSER:$GTOKEN@$GIT_HOST HEAD:main
-          '''
+        container('kubectl') {
+          withCredentials([file(credentialsId: 'kubeconfig-es', variable: 'KUBECONFIG')]) {
+            sh '''
+              set -eux
+              kubectl version --client
+              kubectl rollout restart deployment/frontend -n ${NAMESPACE}
+              kubectl rollout status  deployment/frontend -n ${NAMESPACE} --timeout=300s
+            '''
+          }
         }
       }
     }
   }
+}
+
+String resolveBranchName() {
+  String branch = env.BRANCH_NAME ?: env.GIT_BRANCH ?: ''
+  branch = branch.replaceFirst('^origin/', '')
+  branch = branch.replaceFirst('^refs/heads/', '')
+  return branch
 }

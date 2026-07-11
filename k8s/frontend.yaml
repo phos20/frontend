@@ -17,7 +17,8 @@ spec:
         - name: harbor-cred
       containers:
         - name: frontend
-          image: harbor.10.10.10.200.nip.io/es/frontend:1
+          image: harbor.10.10.10.200.nip.io/es/frontend:prod
+          imagePullPolicy: Always
           ports:
             - containerPort: 3000
           readinessProbe:
