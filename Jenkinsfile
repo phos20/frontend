@@ -62,10 +62,14 @@ pipeline {
         container('kubectl') {
           withCredentials([file(credentialsId: 'kubeconfig-es', variable: 'KUBECONFIG')]) {
             sh '''
-              set -eux
+              set -x
               kubectl version --client
-              kubectl rollout restart deployment/frontend -n ${NAMESPACE}
-              kubectl rollout status  deployment/frontend -n ${NAMESPACE} --timeout=300s
+              if kubectl get deployment/frontend -n ${NAMESPACE} >/dev/null 2>&1; then
+                kubectl rollout restart deployment/frontend -n ${NAMESPACE}
+                kubectl rollout status  deployment/frontend -n ${NAMESPACE} --timeout=300s
+              else
+                echo "deployment/frontend 없음 — ArgoCD가 최초 생성 예정. rollout 건너뜀."
+              fi
             '''
           }
         }
