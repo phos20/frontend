@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const API_URL = "http://localhost:8080/api/time";
+const API_URL = "/api/time";
 
 export default function Home() {
   const [time, setTime] = useState("불러오는 중...");
