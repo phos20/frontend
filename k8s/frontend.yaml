@@ -13,6 +13,8 @@ spec:
       labels:
         app: frontend
     spec:
+      imagePullSecrets:
+        - name: harbor-cred
       containers:
         - name: frontend
           image: harbor.10.10.10.200.nip.io/es/frontend:1
