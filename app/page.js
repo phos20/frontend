@@ -34,7 +34,7 @@ export default function Home() {
         gap: "1rem",
       }}
     >
-      <h1 style={{ fontSize: "3rem", margin: 0 }}>Hello Sstone 🚀 CD OK</h1>
+      <h1 style={{ fontSize: "3rem", margin: 0 }}>Hello Sstone  타이틀 변경 및 시간대 변경</h1>
       <p style={{ fontSize: "1.5rem", color: "#555", margin: 0 }}>
         현재 시간: {time}
       </p>
